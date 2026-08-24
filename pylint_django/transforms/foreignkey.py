@@ -38,6 +38,20 @@ def _get_model_class_defs_from_module(module, model_name, module_name):
     return class_defs
 
 
+def _local_name_for_model(module, model_name):
+    """Return the name `model_name` is defined under in `module`, or None.
+
+    Django matches model names case-insensitively, so `ForeignKey("myapp.target")`
+    refers to `Target`. The case-insensitive scan runs only when the name is not
+    present as written, so an exact reference keeps costing a single dict lookup
+    and always wins over a name differing only by case.
+    """
+    if model_name in module.locals:
+        return model_name
+    lowered = model_name.lower()
+    return next((name for name in module.locals if name.lower() == lowered), None)
+
+
 def _module_name_from_django_model_resolution(model_name, module_name):
     import django  # pylint: disable=import-outside-toplevel
 
@@ -122,11 +136,17 @@ def infer_key_classes(node, context=None):
                 # only load model classes from modules which match the module in
                 # which *we think* they are defined. This will prevent inferring
                 # other models of the same name which are found elsewhere!
-                if model_name in module.locals and module.name.endswith(module_name):
-                    class_defs = _get_model_class_defs_from_module(module, model_name, module_name)
+                if not module.name.endswith(module_name):
+                    continue
 
-                    if class_defs:
-                        return iter([class_defs[0].instantiate_class()])
+                local_name = _local_name_for_model(module, model_name)
+                if local_name is None:
+                    continue
+
+                class_defs = _get_model_class_defs_from_module(module, local_name, module_name)
+
+                if class_defs:
+                    return iter([class_defs[0].instantiate_class()])
     else:
         raise UseInferenceDefault
     return iter([key_cls.instantiate_class()])
