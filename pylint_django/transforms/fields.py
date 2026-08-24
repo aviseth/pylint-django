@@ -56,10 +56,12 @@ def apply_type_shim(cls, _context=None):  # pylint: disable=too-many-statements
     elif cls.name == "FloatField":
         base_nodes = scoped_nodes.builtin_lookup("float")
     elif cls.name == "DecimalField":
-        try:
-            base_nodes = MANAGER.ast_from_module_name("_decimal").lookup("Decimal")
-        except AstroidImportError:
-            base_nodes = MANAGER.ast_from_module_name("_pydecimal").lookup("Decimal")
+        # `_pydecimal`, not `_decimal`: the latter is the C accelerator, whose
+        # `Decimal` astroid can find but cannot read methods off, so the lookup
+        # raises and the shim never applies. `_pydecimal` is the pure-Python twin
+        # with the same API — the same reason the datetime branches use
+        # `_pydatetime`.
+        base_nodes = MANAGER.ast_from_module_name("_pydecimal").lookup("Decimal")
     elif cls.name in ("SplitDateTimeField", "DateTimeField"):
         if compat.COMPILED_DATETIME_CLASSES:
             base_nodes = MANAGER.ast_from_module_name("_pydatetime").lookup("datetime")
